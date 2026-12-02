@@ -33,12 +33,9 @@ public class ChatServer{
     
   }   
 
-  // A pre-allocated buffer for the received data
-  static private final ByteBuffer buffer = ByteBuffer.allocate( 16384 );
 
   // Decoder for incoming text -- assume UTF-8
   static private final Charset charset = Charset.forName("UTF8");
-  static private final CharsetDecoder decoder = charset.newDecoder();
   static Selector selector;
   static Set<String> nicks_usados = new HashSet<>();
 
@@ -116,27 +113,13 @@ public class ChatServer{
               // If the connection is dead, remove it from the selector
               // and close it
               if (!ok) {
-                key.cancel();
-
-                Socket s = null;
-                try {
-                  s = sc.socket();
-                  System.out.println( "Closing connection to "+s );
-                  s.close();
-                } catch( IOException ie ) {
-                  System.err.println( "Error closing socket "+s+": "+ie );
-                }
+                sair(key, sc);
               }
 
             } catch( IOException ie ) {
 
               // On exception, remove this channel from the selector
-              key.cancel();
-
-              try {
-                sc.close();
-              } catch( IOException ie2 ) { System.out.println( ie2 ); }
-
+              sair(key, sc);
               System.out.println( "Closed "+sc );
             }
           }
@@ -164,14 +147,7 @@ public class ChatServer{
     userbuffer.flip();
 
     // If no data, close the connection
-    if (fechado==-1) {
-      
-      nicks_usados.remove(u.nick);
-
-      return false;
-    }
-
-    Set<SelectionKey> users = selector.keys();
+    if (fechado==-1) return false;
 
     int i = userbuffer.position();
 
@@ -227,6 +203,8 @@ public class ChatServer{
 
             }
 
+            else enviar_mensagem(u.sala, linha_str, atual, 0);
+
           }
 
           userbuffer.get();
@@ -243,7 +221,11 @@ public class ChatServer{
 
     userbuffer.compact();
 
-    /*if (((User) atual.attachment()).nick == null){
+    if (!userbuffer.hasRemaining()) return false;
+
+    /* /nick 
+    
+    if (((User) atual.attachment()).nick == null){
 
       String message = decoder.decode(userbuffer).toString();
       userbuffer.compact();
@@ -258,8 +240,8 @@ public class ChatServer{
     }*/
 
     // Decode and print the message to stdout
-    Iterator<SelectionKey> it = users.iterator();
-    /* 
+    /*Iterator<SelectionKey> it = users.iterator();
+     
     while (it.hasNext()) {
       
       SelectionKey user = it.next();
@@ -295,7 +277,7 @@ public class ChatServer{
   }
 
 
-  static public String comandos(SelectionKey user, String[] pedacos){
+  static public String comandos(SelectionKey user, String[] pedacos)throws IOException{
 
     String comando = pedacos[0];
 
@@ -311,9 +293,27 @@ public class ChatServer{
         
         u.state = State.WAITING;
 
-      else
-
+      else{
+        
         nicks_usados.remove(u.nick);
+
+        String old_nick = u.nick;
+
+        u.nick = pedacos[1];
+
+        nicks_usados.add(pedacos[1]);
+
+        if (u.state == State.ONLINE){
+
+          String new_nick = "NEWNICK " + old_nick;
+
+          enviar_mensagem(u.sala, new_nick, user, 1);
+
+        }
+
+        return "OK"; 
+
+      }   
 
       u.nick = pedacos[1];
       nicks_usados.add(pedacos[1]);
@@ -326,9 +326,59 @@ public class ChatServer{
 
       if (pedacos.length != 1) return "ERROR";
 
-      nicks_usados.remove(u.nick);
-
       return "BYE";
+
+    }
+
+    if (comando.equals("/join")){
+
+      if (pedacos.length != 2) return "ERROR";
+
+      if (u.state.equals(State.REG)) return "ERROR";
+
+      if (u.state.equals(State.WAITING)){
+
+        u.sala = pedacos[1];
+
+        enviar_mensagem(u.sala, "JOINED", user, 1);
+
+        u.state = State.ONLINE;
+
+        return "OK";
+
+      }
+
+      if (u.state.equals(State.ONLINE)){
+
+        if (pedacos[1].equals(u.sala)){
+
+          return "ERROR";
+          
+        }
+
+        enviar_mensagem(u.sala, "LEFT", user, 1);
+
+        u.sala = pedacos[1];
+
+        enviar_mensagem(u.sala, "JOINED", user, 1);
+
+        return "OK";
+
+      }
+
+    }
+
+    if (comando.equals("/leave")){
+
+      if (!u.state.equals(State.ONLINE)) return  "ERROR";
+
+      enviar_mensagem(u.sala, "LEFT", user, 1);
+      
+      u.sala = null;
+
+      u.state = State.WAITING;
+
+      return "OK";
 
     }
 
@@ -346,12 +396,106 @@ public class ChatServer{
 
   }
 
+  static public void enviar_mensagem(String sala, String mensgem, SelectionKey atual, int comand)throws IOException{
+
+    Set<SelectionKey> users = selector.keys();
+
+    Iterator<SelectionKey> it = users.iterator();
+     
+    while (it.hasNext()){
+
+      SelectionKey user = it.next();
+
+      if (user.channel() instanceof ServerSocketChannel){
+
+        continue;
+
+      }
+
+      SocketChannel answer = (SocketChannel)user.channel();
+
+      User att = ((User) user.attachment());
+
+      if (!sala.equals(att.sala)){
+
+        continue;
+
+      }
+
+      if (!user.equals(atual) && comand == 1){
+
+        if (mensgem.equals("JOINED")){
+
+          String texto = "JOINED " + ((User) atual.attachment()).nick;
+
+          enviar(answer, texto);
+
+        }
+
+        if (mensgem.equals("LEFT")){
+
+          String texto = "LEFT " + ((User) atual.attachment()).nick;
+
+          enviar(answer, texto);
+
+        }
+
+        String[] pedacos = mensgem.split(" ");
+
+        if (pedacos.length == 2 && pedacos[0].equals("NEWNICK")){
+
+          String texto = mensgem + " " + ((User) atual.attachment()).nick;
+
+          enviar(answer, texto);
+
+        }
+
+      }
+
+      if (comand == 0){
+        
+        String texto = "MESSAGE " + ((User) atual.attachment()).nick + " " + mensgem;
+
+        enviar(answer, texto); 
+
+      }
+
+    }
+
+  } 
+
   static public void enviar(SocketChannel channel, String mensgem) throws IOException{
 
     ByteBuffer buffer = charset.encode(mensgem + "\n");
 
     channel.write(buffer);
 
+  }
+
+  static public void sair(SelectionKey channel, SocketChannel sc){
+
+    User u = (User) channel.attachment();
+
+    try {
+      if (u.state.equals(State.ONLINE))
+        enviar_mensagem(u.sala, "LEFT", channel, 1);
+    } catch (IOException e) {
+      Socket s = (Socket) sc.socket();
+       System.err.println( "Error closing socket "+s+": "+e );
+    }
+
+    nicks_usados.remove(u.nick);
+
+    channel.cancel();
+
+    try {
+      Socket s = (Socket) sc.socket();
+      System.out.println( "Closing connection to "+s );
+      sc.close();
+    } catch (IOException e) {
+      Socket s = (Socket) sc.socket();
+      System.err.println( "Error closing socket "+s+": "+e );
+    } 
   }
 
 }
