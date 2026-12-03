@@ -412,6 +412,8 @@ public class ChatServer{
 
       }
 
+      if (!user.isValid()) continue;
+
       SocketChannel answer = (SocketChannel)user.channel();
 
       User att = ((User) user.attachment());
@@ -466,10 +468,13 @@ public class ChatServer{
 
   static public void enviar(SocketChannel channel, String mensgem) throws IOException{
 
-    ByteBuffer buffer = charset.encode(mensgem + "\n");
+    try {
 
-    channel.write(buffer);
-
+      ByteBuffer buffer = charset.encode(mensgem + "\n");
+     channel.write(buffer);
+    }catch (IOException e) {
+      System.err.println("Erro a enviar para um destinatário: " + e);
+    }
   }
 
   static public void sair(SelectionKey channel, SocketChannel sc){

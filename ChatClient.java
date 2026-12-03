@@ -1,5 +1,6 @@
 import java.io.*;
 import java.net.*;
+import java.nio.charset.Charset;
 import java.util.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -17,7 +18,7 @@ public class ChatClient {
     // Se for necessário adicionar variáveis ao objecto ChatClient, devem
     // ser colocadas aqui
 
-
+    Socket userSocket;
 
     
     // Método a usar para acrescentar uma string à caixa de texto
@@ -63,6 +64,8 @@ public class ChatClient {
         // Se for necessário adicionar código de inicialização ao
         // construtor, deve ser colocado aqui
 
+        userSocket = new Socket(server, port);
+
 
 
     }
@@ -73,7 +76,11 @@ public class ChatClient {
     public void newMessage(String message) throws IOException {
         // PREENCHER AQUI com código que envia a mensagem ao servidor
 
+        OutputStream out = userSocket.getOutputStream();
 
+        byte[] out_byte = (message + "\n").getBytes(Charset.forName("UTF8"));
+
+        out.write(out_byte);
 
     }
 
@@ -82,6 +89,19 @@ public class ChatClient {
     public void run() throws IOException {
         // PREENCHER AQUI
 
+        InputStreamReader in = new InputStreamReader(userSocket.getInputStream(), "UTF-8");
+
+        BufferedReader bufferedReader = new BufferedReader(in);
+
+        while(true){
+
+            String mensgaem = bufferedReader.readLine();
+
+            if(mensgaem == null) return;
+
+            SwingUtilities.invokeLater(() -> printMessage(mensgaem + "\n"));
+
+        }
 
 
     }
