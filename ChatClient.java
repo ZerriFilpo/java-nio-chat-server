@@ -76,9 +76,24 @@ public class ChatClient {
     public void newMessage(String message) throws IOException {
         // PREENCHER AQUI com código que envia a mensagem ao servidor
 
+        String res = message;
+
+        if (!message.isEmpty() && message.charAt(0) == '/'){
+
+            String[] pedacos = message.split(" ");
+
+            if(!pedacos[0].equals("/leave") && !pedacos[0].equals("/join") && !pedacos[0].equals("/nick") && !pedacos[0].equals("/bye") && 
+            !pedacos[0].equals("/priv")){
+
+                res = "/" + message;
+
+            }
+
+        }
+
         OutputStream out = userSocket.getOutputStream();
 
-        byte[] out_byte = (message + "\n").getBytes(Charset.forName("UTF8"));
+        byte[] out_byte = (res + "\n").getBytes(Charset.forName("UTF8"));
 
         out.write(out_byte);
 
@@ -99,10 +114,76 @@ public class ChatClient {
 
             if(mensgaem == null) return;
 
-            SwingUtilities.invokeLater(() -> printMessage(mensgaem + "\n"));
+            SwingUtilities.invokeLater(() -> printMessage(formatar(mensgaem) + "\n"));
+
+            if ("BYE".equals(mensgaem)){
+
+                userSocket.close();
+
+                SwingUtilities.invokeLater(() -> frame.dispose());
+
+                return;
+
+            }
 
         }
 
+
+    }
+
+    public String formatar(String linha){
+
+        String[] pedacos = linha.split(" ", 3);
+
+        if (pedacos.length == 2){
+
+            if("JOINED".equals(pedacos[0])){
+
+                String res = pedacos[1] + " " + "entrou na sala";
+
+                return res;
+
+            }
+
+            if("LEFT".equals(pedacos[0])){
+
+                String res = pedacos[1] + " " + "saiu da sala";
+
+                return res;
+
+            }
+
+        }
+
+        if (pedacos.length == 3){
+
+            if ("PRIVATE".equals(pedacos[0])){
+
+                String res = "mensagem privada de " + pedacos[1] + ": " + pedacos[2];
+
+                return res;
+
+            }
+
+            if("MESSAGE".equals(pedacos[0])){
+
+                String res = pedacos[1] + ": " + pedacos[2];
+
+                return res;
+
+            }
+
+            if("NEWNICK".equals(pedacos[0])){
+
+                String res = pedacos[1] + " mudou de nome para " + pedacos[2];
+
+                return res;
+
+            }
+
+        }
+
+        return linha;
 
     }
     

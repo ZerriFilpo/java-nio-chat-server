@@ -283,6 +283,22 @@ public class ChatServer{
 
     User u = (User) user.attachment();
 
+    if (comando.equals("/priv")){
+
+      if (u.state.equals(State.REG)) return "ERROR";
+
+      String junta = String.join(" ", pedacos);
+
+      if (pedacos.length < 3) return "ERROR";
+
+      if (!nicks_usados.contains(pedacos[1])) return "ERROR";
+
+      enviar_mensagem(u.sala, junta, user, 2);
+
+      return "OK";
+
+    }
+
     if (comando.equals("/nick")){
 
       if (pedacos.length != 2) return "ERROR"; 
@@ -352,7 +368,11 @@ public class ChatServer{
 
         if (pedacos[1].equals(u.sala)){
 
-          return "ERROR";
+          enviar_mensagem(u.sala, "LEFT", user, 1);
+
+          enviar_mensagem(u.sala, "JOINED", user, 1);
+
+          return "OK";
           
         }
 
@@ -401,6 +421,44 @@ public class ChatServer{
     Set<SelectionKey> users = selector.keys();
 
     Iterator<SelectionKey> it = users.iterator();
+
+    if (comand == 2){
+
+      String[] pedacos = mensgem.split(" ", 3);
+
+      String envio = pedacos[1];
+
+      String texto = pedacos[2];
+
+      while (it.hasNext()){
+
+        SelectionKey user = it.next();
+
+        if (user.channel() instanceof ServerSocketChannel){
+
+          continue;
+
+        }
+
+        if (!user.isValid()) continue;
+
+        SocketChannel answer = (SocketChannel)user.channel();
+
+        User att = ((User) user.attachment());
+
+        if(!envio.equals(att.nick)) continue;
+
+        String txt_final = "PRIVATE " + ((User) atual.attachment()).nick + " " + texto;
+
+        enviar(answer, txt_final);
+
+        return;
+
+      }
+
+      return;
+      
+    }
      
     while (it.hasNext()){
 
