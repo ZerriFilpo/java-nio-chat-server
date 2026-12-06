@@ -116,7 +116,7 @@ public class ChatServer{
                 sair(key, sc);
               }
 
-            } catch( IOException ie ) {
+            } catch( Exception ie ) {
 
               // On exception, remove this channel from the selector
               sair(key, sc);
@@ -457,7 +457,7 @@ public class ChatServer{
       }
 
       return;
-      
+
     }
      
     while (it.hasNext()){
